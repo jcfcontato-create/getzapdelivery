@@ -457,16 +457,16 @@ export default function Cardapio() {
                 const temAdicionais = gruposDoProduto(p.id).length > 0
                 const linhaSimples = carrinho.find(l => l.produto.id === p.id && l.selecoes.length === 0 && !l.obs?.trim())
                 const qtdOutrasLinhas = carrinho.filter(l => l.produto.id === p.id && l !== linhaSimples).reduce((s, l) => s + l.qtd, 0)
-                // Teste de usabilidade: tocar na foto abre os detalhes (só produto sem adicionais e com observação ligada)
-                const abreDetalhe = !temAdicionais && p.permite_observacao !== false
+                // Tocar na foto ou no nome abre os detalhes: com adicionais, a janela de adicionais; sem, a janela de detalhes
+                const verDetalhes = () => (temAdicionais ? abrirProduto(p) : setProdutoDetalhe(p))
                 return (
                   <div key={p.id} className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm">
-                    {p.foto_url && (abreDetalhe
-                      ? <button type="button" aria-label={`Ver detalhes de ${p.nome}`} onClick={() => setProdutoDetalhe(p)} className="shrink-0 rounded-xl transition active:scale-95"><img src={p.foto_url} alt="" className="h-20 w-20 rounded-xl object-cover" /></button>
-                      : <img src={p.foto_url} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" />)}
+                    {p.foto_url && <button type="button" aria-label={`Ver detalhes de ${p.nome}`} onClick={verDetalhes} className="shrink-0 rounded-xl transition active:scale-95"><img src={p.foto_url} alt="" className="h-20 w-20 rounded-xl object-cover" /></button>}
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold leading-tight">{p.nome}</p>
-                      {p.descricao && <p className="mt-0.5 line-clamp-2 text-sm text-neutral-600">{p.descricao}</p>}
+                      <button type="button" onClick={verDetalhes} className="block w-full text-left">
+                        <span className="block font-bold leading-tight">{p.nome}</span>
+                        {p.descricao && <span className="mt-0.5 line-clamp-2 block text-sm text-neutral-600">{p.descricao}</span>}
+                      </button>
                       <p className="mt-1 text-base font-extrabold" style={{ color: corLegivel(cor) }}>{precoAPartir(p) != null ? `A partir de ${R(precoAPartir(p)!)}` : R(p.preco)}</p>
                       {qtdOutrasLinhas > 0 && <p className="text-xs text-neutral-500">{qtdOutrasLinhas} no carrinho com {temAdicionais ? 'adicionais' : 'observação'}</p>}
                     </div>
@@ -751,11 +751,11 @@ function ModalDetalhe({ produto, cor, podeAdicionar, fechar, adicionar }: {
             {produto.descricao && <p className="mt-1 whitespace-pre-line text-neutral-700">{produto.descricao}</p>}
             <p className="mt-2 text-xl font-extrabold" style={{ color: corLegivel(cor) }}>{R(produto.preco)}</p>
           </div>
-          <label className="block">
+          {produto.permite_observacao !== false && <label className="block">
             <span className="font-semibold">Observações:</span>
             <textarea className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" rows={2} maxLength={200}
               placeholder="Ex.: sem cebola, sem tomate, alergia a amendoim" value={obs} onChange={e => setObs(e.target.value)} />
-          </label>
+          </label>}
           <div className="flex items-center justify-between">
             <span className="font-semibold">Quantidade</span>
             <span className="flex items-center gap-3">
@@ -841,10 +841,12 @@ function ModalAdicionais({ produto, grupos, itensPorGrupo, cor, fechar, adiciona
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-3 py-6" role="dialog" aria-modal="true">
       <div className="max-h-[75vh] max-h-[75dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 pb-0 shadow-2xl">
+        {produto.foto_url && <img src={produto.foto_url} alt={produto.nome} className="-mx-4 -mt-4 mb-3 max-h-[35vh] w-[calc(100%+2rem)] max-w-none rounded-t-2xl object-cover" />}
         <div className="mb-3 flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold">{produto.nome}</h2>
-            {produto.preco > 0 && <p className="text-neutral-600">{R(produto.preco)}</p>}
+            {produto.descricao && <p className="mt-1 whitespace-pre-line text-sm text-neutral-700">{produto.descricao}</p>}
+            {produto.preco > 0 && <p className="mt-1 font-semibold text-neutral-700">{R(produto.preco)}</p>}
           </div>
           <button aria-label="Fechar" onClick={fechar} className="text-2xl leading-none text-neutral-500">&times;</button>
         </div>
