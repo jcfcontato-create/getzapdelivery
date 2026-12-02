@@ -6,7 +6,7 @@ import Divulgacao from './Divulgacao'
 import { EsqueciSenha } from '../components/Senha'
 import { otimizarFoto, tamanhoLegivel, TAM_MAX_ORIGINAL } from '../lib/imagem'
 
-export type Loja = { id: string; slug: string; nome: string; whatsapp: string; aberta: boolean; aceita_retirada: boolean; endereco: string | null; impressora: string | null; logo_url: string | null; banner_celular_url: string | null; banner_pc_url: string | null; cidade: string | null; uf: string | null; cep: string | null; tipo_cozinha: string | null; descricao_seo: string | null; email: string | null; cpf_cnpj: string | null; imprime_via_cozinha: boolean; vias_impressao: number; fonte_impressao?: number; plataforma_ativa: boolean; modulo_precificacao?: boolean; modulo_divulgacao?: boolean; modulo_whatsapp?: boolean; aviso_whatsapp_status?: boolean; cor: string }
+export type Loja = { id: string; slug: string; nome: string; whatsapp: string; aberta: boolean; aceita_retirada: boolean; endereco: string | null; impressora: string | null; logo_url: string | null; banner_celular_url: string | null; banner_pc_url: string | null; cidade: string | null; uf: string | null; cep: string | null; tipo_cozinha: string | null; descricao_seo: string | null; email: string | null; cpf_cnpj: string | null; imprime_via_cozinha: boolean; vias_impressao: number; fonte_impressao?: number; plataforma_ativa: boolean; modulo_precificacao?: boolean; modulo_divulgacao?: boolean; modulo_whatsapp?: boolean; aviso_whatsapp_status?: boolean; link_avaliacao_google?: string | null; cor: string }
 type ItemAdEscolhido = { nome: string; qtd: number; preco_unit: number }
 type Item = { id: string; nome: string; qtd: number; preco_unit: number; observacao?: string | null; itens_pedido_adicionais: ItemAdEscolhido[] }
 export type Pedido = { id: string; numero: number; status: string; cliente_nome: string; cliente_telefone: string; tipo: string; mesa?: number | null; cidade?: string | null; bairro: string | null; endereco: string | null; pagamento: string; troco_para: string | null; observacao: string | null; subtotal: number; taxa_entrega: number; desconto: number; cupom_codigo: string | null; total: number; criado_em: string; itens_pedido: Item[] }
@@ -257,7 +257,7 @@ function Area() {
   useEffect(() => {
     ;(async () => {
       const { data: s } = await supabase.auth.getSession()
-      const { data, error } = await supabase.from('membros').select('lojas(id,slug,nome,whatsapp,aberta,aceita_retirada,endereco,impressora,logo_url,banner_celular_url,banner_pc_url,cidade,uf,cep,tipo_cozinha,descricao_seo,email,cpf_cnpj,imprime_via_cozinha,vias_impressao,fonte_impressao,plataforma_ativa,modulo_precificacao,modulo_divulgacao,modulo_whatsapp,aviso_whatsapp_status,cor)').eq('user_id', s.session?.user.id).limit(1)
+      const { data, error } = await supabase.from('membros').select('lojas(id,slug,nome,whatsapp,aberta,aceita_retirada,endereco,impressora,logo_url,banner_celular_url,banner_pc_url,cidade,uf,cep,tipo_cozinha,descricao_seo,email,cpf_cnpj,imprime_via_cozinha,vias_impressao,fonte_impressao,plataforma_ativa,modulo_precificacao,modulo_divulgacao,modulo_whatsapp,aviso_whatsapp_status,link_avaliacao_google,cor)').eq('user_id', s.session?.user.id).limit(1)
       if (error) setMsg(error.message)
       else if (!data || !data.length) setMsg('Este usuário ainda não está vinculado a uma loja. Fale com o suporte do GetZap.')
       else setLoja((data[0] as any).lojas)
@@ -391,15 +391,17 @@ function Pedidos({ loja, versao, impAuto, alternarImp, modo = 'geral', buscaMesa
     const msgs: Record<string, string> = {
       em_preparo: `Olá, ${p.cliente_nome.split(' ')[0]}! *Pedido Confirmado* ✅\nSeu pedido #${p.numero} na ${loja.nome} já está em preparo.`,
       saiu_para_entrega: `Olá, ${p.cliente_nome.split(' ')[0]}! *Seu Pedido saiu pra Entrega!* 🛵\nPedido #${p.numero} da ${loja.nome}.`,
+      ...(loja.link_avaliacao_google ? { entregue: `O que achou do seu pedido? Sua opinião é muito importante para nós.\nAcesse o link abaixo e deixe sua opinião:\n${loja.link_avaliacao_google}` } : {}),
     }
-    if (p.tipo === 'mesa' || !msgs[status]) return
+    if (!msgs[status] || (p.tipo === 'mesa' && status !== 'entregue')) return
     let fone = (p.cliente_telefone || '').replace(/\D/g, '')
     if (fone.length === 10 || fone.length === 11) fone = '55' + fone
     if (fone.length < 12) return
     window.open(`https://wa.me/${fone}?text=${encodeURIComponent(msgs[status])}`, '_blank', 'noopener')
   }
   async function mover(p: Pedido, status: string) {
-    if (loja.aviso_whatsapp_status) avisarCliente(p, status)
+    // Pedido de avaliação ao entregar: vale sempre que a loja cadastrou o link do Google
+    if (loja.aviso_whatsapp_status || (status === 'entregue' && loja.link_avaliacao_google)) avisarCliente(p, status)
     const { error } = await supabase.from('pedidos').update({ status }).eq('id', p.id)
     if (error) setErro(error.message); else { carregar(); registrarLog(loja.id, `Pedido #${p.numero} alterado para "${STATUS[status] ?? status}"`); avisarWhatsOficial(p, status) }
   }
@@ -1484,6 +1486,7 @@ function AbaLoja({ loja, salvo }: { loja: Loja; salvo: (l: Loja) => void }) {
   const [impressora, setImpressora] = useState(loja.impressora ?? '')
   const [imprimeViaCozinha, setImprimeViaCozinha] = useState(loja.imprime_via_cozinha)
   const [avisoWhats, setAvisoWhats] = useState(!!loja.aviso_whatsapp_status)
+  const [linkAvaliacao, setLinkAvaliacao] = useState(loja.link_avaliacao_google ?? '')
   const [viasImpressao, setViasImpressao] = useState(String(loja.vias_impressao ?? 1))
   const [fonteImpressao, setFonteImpressao] = useState(loja.fonte_impressao ?? 13)
   const [email, setEmail] = useState(loja.email ?? '')
@@ -1568,7 +1571,7 @@ function AbaLoja({ loja, salvo }: { loja: Loja; salvo: (l: Loja) => void }) {
     const banner_pc_url = await enviarBanner(bannerPc, 'banner-pc')
     if (banner_pc_url === undefined) return
     const vias = Math.min(5, Math.max(1, Number(viasImpressao) || 1))
-    const dados = { nome: nomeLoja.trim(), banner_celular_url, banner_pc_url, whatsapp, endereco: endereco.trim() || null, cidade: cidade.trim() || null, uf: uf || null, cep: cep || null, tipo_cozinha: tipoCozinha.trim() || null, descricao_seo: descricaoSeo.trim() || null, aceita_retirada: retirada, impressora: impressora.trim() || null, logo_url, email: email.trim() || null, cpf_cnpj: cpfCnpj.trim() || null, imprime_via_cozinha: imprimeViaCozinha, aviso_whatsapp_status: avisoWhats, vias_impressao: vias, fonte_impressao: fonteImpressao, cor }
+    const dados = { nome: nomeLoja.trim(), banner_celular_url, banner_pc_url, whatsapp, endereco: endereco.trim() || null, cidade: cidade.trim() || null, uf: uf || null, cep: cep || null, tipo_cozinha: tipoCozinha.trim() || null, descricao_seo: descricaoSeo.trim() || null, aceita_retirada: retirada, impressora: impressora.trim() || null, logo_url, email: email.trim() || null, cpf_cnpj: cpfCnpj.trim() || null, imprime_via_cozinha: imprimeViaCozinha, aviso_whatsapp_status: avisoWhats, link_avaliacao_google: linkAvaliacao.trim() || null, vias_impressao: vias, fonte_impressao: fonteImpressao, cor }
     const { error } = await supabase.from('lojas').update(dados).eq('id', loja.id)
     if (error) return setErro(error.message)
     setErro(''); setOk(true); setLogoArquivo(null); setLogoPreview(null); setLogoUrl(logo_url); setBannerCel({ url: banner_celular_url, arquivo: null, preview: null }); setBannerPc({ url: banner_pc_url, arquivo: null, preview: null }); setViasImpressao(String(vias)); salvo({ ...loja, ...dados })
@@ -1655,6 +1658,11 @@ function AbaLoja({ loja, salvo }: { loja: Loja; salvo: (l: Loja) => void }) {
       <label className="block rounded-lg border border-neutral-200 p-3">
         <span className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={avisoWhats} onChange={e => setAvisoWhats(e.target.checked)} /> Avisar o cliente pelo WhatsApp ao mudar o status do pedido</span>
         <span className="mt-1 block text-sm text-neutral-600">Ao clicar em <b>Iniciar preparo</b> ou <b>Saiu para entrega</b>, abre a conversa com o cliente no WhatsApp da loja com a mensagem pronta ("Pedido Confirmado ✅" ou "Seu Pedido saiu pra Entrega! 🛵"). É só tocar em enviar. No computador, deixe o WhatsApp Web aberto e permita as janelas (pop-ups) deste site.</span>
+        <span className="mt-3 block">
+          <span className="mb-1 block text-sm font-bold">Link de avaliação do Google</span>
+          <input type="url" className={campo} placeholder="Ex.: https://g.page/r/SEU-CODIGO/review" value={linkAvaliacao} onChange={e => setLinkAvaliacao(e.target.value)} />
+          <span className="mt-1 block text-sm text-neutral-600">Se preencher, ao clicar em <b>Marcar como entregue</b> abre o WhatsApp do cliente com: "O que achou do seu pedido? Sua opinião é muito importante para nós. Acesse o link abaixo e deixe sua opinião:" e o link. Para pegar o link: no Perfil da Empresa no Google, clique em "Pedir avaliações" e copie.</span>
+        </span>
       </label>
       <label className="block"><span className="font-semibold">Impressora dos pedidos</span>
         <input className={campo} placeholder="Ex.: Impressora térmica do balcão" value={impressora} onChange={e => setImpressora(e.target.value)} />
