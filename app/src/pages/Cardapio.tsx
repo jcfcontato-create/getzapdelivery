@@ -207,6 +207,18 @@ export default function Cardapio() {
     const id = setInterval(() => tickRelogio(t => t + 1), 30000)
     return () => clearInterval(id)
   }, [])
+  // Atualiza sozinho se a loja abriu/fechou (botão "Loja aberta" do painel): a cada 60 s e
+  // quando o cliente volta para a aba. Assim quem abriu o cardápio antes da loja abrir não fica travado.
+  const lojaId = loja?.id
+  useEffect(() => {
+    if (!lojaId) return
+    const conferir = () => supabase.from('lojas').select('aberta,plataforma_ativa').eq('id', lojaId).maybeSingle()
+      .then(({ data }) => { if (data) setLoja(l => (l && (l.aberta !== data.aberta) ? { ...l, aberta: data.aberta } : l)) })
+    const id = setInterval(conferir, 60000)
+    const aoVoltar = () => { if (document.visibilityState === 'visible') { conferir(); tickRelogio(t => t + 1) } }
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', aoVoltar) }
+  }, [lojaId])
   const horario = statusHorario(horarios)
   const podeReceberPedido = loja?.aberta === true && horario.aberto
 
@@ -414,7 +426,7 @@ export default function Cardapio() {
         {(loja.banner_celular_url || loja.banner_pc_url) && (
           <picture>
             {loja.banner_pc_url && <source media="(min-width: 640px)" srcSet={loja.banner_pc_url} />}
-            <img src={loja.banner_celular_url || loja.banner_pc_url || ''} alt="" className="block h-auto w-full" />
+            <img src={loja.banner_celular_url || loja.banner_pc_url || ''} alt="" fetchPriority="high" className="block h-auto w-full" />
           </picture>
         )}
         {(horario.texto || loja.endereco) && (
@@ -461,7 +473,7 @@ export default function Cardapio() {
                 const verDetalhes = () => (temAdicionais ? abrirProduto(p) : setProdutoDetalhe(p))
                 return (
                   <div key={p.id} className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm">
-                    {p.foto_url && <button type="button" aria-label={`Ver detalhes de ${p.nome}`} onClick={verDetalhes} className="shrink-0 rounded-xl transition active:scale-95"><img src={p.foto_url} alt="" className="h-20 w-20 rounded-xl object-cover" /></button>}
+                    {p.foto_url && <button type="button" aria-label={`Ver detalhes de ${p.nome}`} onClick={verDetalhes} className="shrink-0 rounded-xl transition active:scale-95"><img src={p.foto_url} alt="" loading="lazy" decoding="async" width={80} height={80} className="h-20 w-20 rounded-xl object-cover" /></button>}
                     <div className="min-w-0 flex-1">
                       <button type="button" onClick={verDetalhes} className="block w-full text-left">
                         <span className="block font-bold leading-tight">{p.nome}</span>
@@ -949,7 +961,7 @@ function ModalSugestao({ secoes, cor, fechar, adicionar }: { secoes: { categoria
               <div className="space-y-2">
                 {produtos.map(p => (
                   <div key={p.id} className="flex items-center gap-3 rounded-lg border border-neutral-200 p-2">
-                    {p.foto_url && <img src={p.foto_url} alt="" className="h-14 w-14 rounded-lg object-cover" />}
+                    {p.foto_url && <img src={p.foto_url} alt="" loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover" />}
                     <div className="flex-1">
                       <p className="font-semibold">{p.nome}</p>
                       <p className="text-sm text-neutral-600">{R(p.preco)}</p>
